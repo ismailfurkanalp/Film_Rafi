@@ -1,0 +1,12 @@
+Kapak resimlerini bu klasöre koy.
+Dosya adı, data.php'deki katalog anahtarıyla aynı olmalı. Uzantı jpg, jpeg, png veya webp olabilir.
+
+Örnekler:
+  scarface.jpg
+  the-godfather.jpg
+  interstellar.jpg
+  fury.jpg
+  the-walking-dead.jpg
+
+Resim yoksa site otomatik olarak CSS ile çizilmiş bir VHS kapağı gösterir.
+En iyi görünüm için dikey (2:3 oranında) afişler kullan.
