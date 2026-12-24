@@ -358,22 +358,15 @@ Site **senkron** çalışır: her işlem bir form gönderimi ya da bağlantıyla
 
 ## Yapay zekâ kullanımı
 
-Bu projede yapay zekâ araçları yoğun olarak kullanıldı. Kodun büyük bölümü yapay zekâ tarafından yazıldı;
-proje konusu, tasarım yönü, özelliklerin seçimi, kabul/ret kararları ve testler bana aittir.
-
-| Araç | Ne için kullanıldı |
+| Araç | Hangi amaçla kullanıldı |
 |---|---|
-| Google Gemini | İlk sürüm (CineVault): dashboard arayüzü, `$_SESSION` tabanlı kayıt yapısı, rozet fonksiyonları (`eski_surum/` klasöründe saklanıyor) |
-| Claude (Anthropic) | İlk sürümün hocanın kurallarına göre denetlenmesi (GET ile silme, eksik filtre vb.) ve dosyalara bölünmesi; VHS raf, kapak penceresi, tüplü TV ve fragman odası tasarımlarının HTML/CSS ile kodlanması; TMDB entegrasyonu (kapaklar, fragmanlar, oyuncular, "Nerede izlenir?"); `$_SESSION`'dan MySQL/PDO'ya geçiş; üyelik, CSRF koruması ve giriş denemesi sınırı; film sayfası, eleştiriler, listeler, takip ve zevk uyumu, bildirimler, yönetim sayfası; genel ve gelişmiş arama; dizi bölüm takibi; ana sayfa vitrini, seri kutuları; kurulum kontrolü; her aşamada test senaryolarının yazılıp çalıştırılması; bu README |
+| Google Gemini | İlk sürümün arayüzü ve kodları |
+| Claude | PHP/MySQL ve CSS kodlarının yazılması, hata ayıklama, testler ve belgeler |
 
-**Nasıl çalıştık:** Ben ne istediğimi Türkçe anlattım (çoğu zaman referans fotoğraflarla), Claude kodu yazıp bir test kopyasında denedi ve bilgisayarımdaki XAMPP klasörüne aktardı; ben tarayıcıda deneyip geri bildirim verdim ve sonraki adıma karar verdim.
+Proje konusu, VHS teması, tasarım fikirleri ve hangi özelliklerin ekleneceği bana aittir.
 
-**Örnek istemler:**
-> "Hocanın kuralları bu, senkron bir site istiyor, asenkron olmayacak. Tasarımda bir VHS rafı düşünüyorum; kasete tıklayınca kapak ortaya gelsin, 'Fragmana git' deyince yeni sayfada antenli tüplü bir TV'nin içinde fragman oynasın."
-
-> "Kullanıcı sanki koltukta oturuyor da TV'ye bakıyormuş gibi olsun; masada pizza kutusunda son 1-2 dilim kalmış olsun."
-
-> "Unutma, bu IMDb tarzı bir film sitesi; DVD/VHS kiralama sitesi değil."
+**Örnek istem:**
+> "Tasarımda bir VHS rafı düşünüyorum; kasete tıklayınca kapak ortaya gelsin, 'Fragmana git' deyince yeni sayfada antenli tüplü bir TV'nin içinde fragman oynasın."
 
 **Kendi katkılarım:**
 - Proje konusunun, site adının (Film Rafı) ve 80'ler VHS konseptinin belirlenmesi; referans tasarım fotoğraflarının seçilip paylaşılması
