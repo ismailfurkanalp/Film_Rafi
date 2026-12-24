@@ -12,6 +12,7 @@ if (PHP_VERSION_ID < 80000 || !extension_loaded('pdo_mysql')) {
 }
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/data.php';
+require_once __DIR__ . '/baglanti.php';
 
 /* Her kontrol: [başlık, durum (tamam | uyari | hata), açıklama] */
 $kontroller = [];

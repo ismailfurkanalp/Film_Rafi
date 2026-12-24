@@ -1,0 +1,19 @@
+# Gizli ayarlar (TMDB API anahtarı) - asla GitHub'a gönderilmez
+ayarlar.php
+
+# Kapak resimleri: film afişleri telif hakkına tabidir, herkese açık depoya konmaz
+assets/kapaklar/*
+!assets/kapaklar/BENIOKU.txt
+
+# İşletim sistemi ve editör dosyaları
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Teslim notu (yönetici parolası içerir)
+HOCAYA_NOT.txt
+
+# Teslim paketi (ZIP)
+teslim/

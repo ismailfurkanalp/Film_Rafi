@@ -22,10 +22,26 @@ $durumlar = [
 
 /* Sıralama seçenekleri: anahtar URL'de (?sirala=puan), değer ekranda görünür */
 $siralamalar = [
-    'eklenme' => 'Rafa eklenme sırası',
-    'ad'      => 'Ada göre (A-Z)',
-    'puan'    => 'Puana göre (yüksek → düşük)',
-    'yil'     => 'Yıla göre (yeni → eski)',
+    'eklenme' => 'Eklenme tarihi',
+    'id'      => 'Kaset no (id)',
+    'ad'      => 'Ad',
+    'yil'     => 'Yapım yılı',
+    'puan'    => 'Puan',
+];
+
+/* Sıralama yönleri. Kullanıcıdan gelen değer yalnızca bu listedeyse kabul edilir. */
+$siralama_yonleri = [
+    'artan'  => 'Artan ↑',
+    'azalan' => 'Azalan ↓',
+];
+
+/* Sıralama ölçütlerinin veritabanındaki sütunları (ORDER BY'a yalnızca bunlar yazılır). */
+$siralama_sutunlari = [
+    'eklenme' => 'eklenme',
+    'id'      => 'id',
+    'ad'      => 'baslik',
+    'yil'     => 'yil',
+    'puan'    => 'puan',
 ];
 
 /* Öneri formundaki seçenekler */
@@ -64,16 +80,7 @@ if (!defined('TMDB_API_ANAHTARI')) {
     define('TMDB_API_ANAHTARI', (string) (getenv('TMDB_API_ANAHTARI') ?: ''));
 }
 
-/* ----- MySQL bağlantı bilgileri -----
-   XAMPP'ın varsayılanları: sunucu localhost, kullanıcı root, parola boş.
-   Farklıysa ayarlar.php içinde aynı adlarla tanımlayın. Veritabanı ve tablolar
-   ilk açılışta otomatik oluşturulur.
-   Hosting'de ayarlar.php yerine aynı adlı ortam değişkenleri de kullanılabilir. */
-if (!defined('VT_SUNUCU'))    { define('VT_SUNUCU', getenv('VT_SUNUCU') ?: 'localhost'); }
-if (!defined('VT_ADI'))       { define('VT_ADI', getenv('VT_ADI') ?: 'film_rafi'); }
-if (!defined('VT_KULLANICI')) { define('VT_KULLANICI', getenv('VT_KULLANICI') ?: 'root'); }
-if (!defined('VT_PAROLA'))    { define('VT_PAROLA', (string) (getenv('VT_PAROLA') ?: '')); }
-if (!defined('VT_PORT'))      { define('VT_PORT', (int) (getenv('VT_PORT') ?: 3306)); }
+/* MySQL bağlantı bilgileri ve PDO bağlantısı baglanti.php dosyasındadır. */
 
 /* İlk kurulumda otomatik açılan deneme hesabı (sunum için) */
 const DEMO_KULLANICI = 'demo';

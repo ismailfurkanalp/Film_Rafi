@@ -17,17 +17,25 @@ if (!csrfDogrula()) {
     yonlendir('index.php');
 }
 
-/* 2. Gelen id'yi tam sayıya çevir ve kaydı bul */
-$silinecek_id = (int) ($_POST['id'] ?? 0);
-$kayit = kayitBul($arsiv, $silinecek_id);
-
-if ($kayit === null) {
-    bildirimAyarla('hata', 'Silinmek istenen kaset rafta bulunamadı.');
+/* 2. Gelen id'yi doğrula ve kaydı veritabanından getir
+      (sorguda kullanıcı kimliği de var: başkasının kaydı bulunmaz) */
+$silinecek_id = idAl($_POST['id'] ?? '');
+if ($silinecek_id === null) {
+    bildirimAyarla('hata', 'Geçersiz kayıt numarası; silme yapılmadı.');
     yonlendir('index.php');
 }
 
-/* 3. Kaydı veritabanından sil (WHERE koşulunda kullanıcı kimliği de var) */
-kayitSil($pdo, $kullanici['id'], $silinecek_id);
+$kayit = kayitGetir($pdo, $kullanici['id'], $silinecek_id);
+if ($kayit === null) {
+    bildirimAyarla('hata', 'Kaset #' . $silinecek_id . ' bulunamadı. Silinmiş olabilir ya da başka bir üyeye ait olabilir.');
+    yonlendir('index.php');
+}
+
+/* 3. Kaydı veritabanından sil (DELETE … WHERE id = ? AND kullanici_id = ?) */
+if (!kayitSil($pdo, $kullanici['id'], $silinecek_id)) {
+    bildirimAyarla('hata', 'Kaset silinemedi, lütfen tekrar deneyin.');
+    yonlendir('index.php');
+}
 
 bildirimAyarla('basari', '"' . $kayit['baslik'] . '" raftan kaldırıldı.');
 yonlendir('index.php');

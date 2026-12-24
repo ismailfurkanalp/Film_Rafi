@@ -23,21 +23,41 @@ if ((!isset($durumlar[$secili_durum]) && !$sadece_rafim) || $kullanici === null)
     $secili_durum = '';
 }
 
-$arama = trim($_GET['q'] ?? '');
+// Arama kelimesi: metin olarak alınır, en fazla 100 karakter
+$arama = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 100, 'UTF-8') : '';
 
-$secili_siralama = trim($_GET['sirala'] ?? 'eklenme');
+// Sıralama ölçütü ve yönü yalnızca data.php'deki listelerden seçilebilir
+$secili_siralama = trim((string) ($_GET['sirala'] ?? 'eklenme'));
 if (!isset($siralamalar[$secili_siralama])) {
     $secili_siralama = 'eklenme';
+}
+$secili_yon = trim((string) ($_GET['yon'] ?? ''));
+if (!isset($siralama_yonleri[$secili_yon])) {
+    $secili_yon = varsayilanYon($secili_siralama);
 }
 
 $filtre_var = ($secili_kategori !== '' || $secili_durum !== '' || $arama !== '');
 
-/* --- 2. Kayıtları süz ve sayaçları hesapla --- */
-/* Üye: kendi kasetleri + katalogdaki diğer kasetler (katalogRafi).
-   Durum filtresi ya da "Sadece rafımdakiler" seçilince yalnızca kendi kasetleri. */
-$kaynak = $secili_durum === '' ? katalogRafi($arsiv, $katalog) : $arsiv;
-$gosterilecek = kayitlariFiltrele($kaynak, $secili_kategori, $sadece_rafim ? '' : $secili_durum, $arama);
-$gosterilecek = kayitlariSirala($gosterilecek, $secili_siralama);
+/* --- 2. Kayıtları süz, sırala ve sayaçları hesapla --- */
+if ($kullanici !== null) {
+    /* Üye: kendi kayıtları veritabanında aranır, filtrelenir ve sıralanır (kayitlariAra) */
+    $gosterilecek = kayitlariAra($pdo, $kullanici['id'], $arama, $secili_kategori,
+        $sadece_rafim ? '' : $secili_durum, $secili_siralama, $secili_yon, $siralama_sutunlari);
+
+    /* "Tüm katalog" seçiliyken rafında olmayan katalog kasetleri de soluk olarak,
+       kendi kasetlerinden sonra gösterilir (bunlar veritabanında değil, data.php'de). */
+    if ($secili_durum === '') {
+        $katalogdakiler = array_filter(katalogRafi($arsiv, $katalog), fn($k) => $k['id'] === 0);
+        $katalogdakiler = kayitlariFiltrele($katalogdakiler, $secili_kategori, '', $arama);
+        $katalog_olcut  = in_array($secili_siralama, ['ad', 'yil'], true) ? $secili_siralama : 'ad';
+        $katalog_yon    = $katalog_olcut === $secili_siralama ? $secili_yon : 'artan';
+        $gosterilecek   = array_merge($gosterilecek, kayitlariSirala($katalogdakiler, $katalog_olcut, $katalog_yon));
+    }
+} else {
+    /* Misafir: vitrin kasetleri (veritabanına yazılmaz) PHP ile süzülür ve sıralanır */
+    $gosterilecek = kayitlariFiltrele($arsiv, $secili_kategori, '', $arama);
+    $gosterilecek = kayitlariSirala($gosterilecek, $secili_siralama, $secili_yon);
+}
 $sayac = istatistikHesapla($arsiv, $durumlar);
 
 /* Üyeyse: takip ettiklerinin son 4 hareketi (ana sayfadaki küçük akış) */
@@ -57,7 +77,16 @@ if ($ana_sayfa) {
 /* --- 3. Kapak penceresi: ?film=ID varsa o kaydı bul --- */
 $acik_kayit = null;
 if (isset($_GET['film'])) {
-    $acik_kayit = kayitBul($arsiv, (int) $_GET['film']);
+    $film_id = idAl($_GET['film']);
+    if ($film_id === null) {
+        bildirimAyarla('hata', 'Geçersiz kaset numarası: adresteki film değeri pozitif bir tam sayı olmalıdır.');
+    } else {
+        // Üye: kayıt veritabanından id ile getirilir (yalnızca kendi kaydı)
+        $acik_kayit = $kullanici !== null ? kayitGetir($pdo, $kullanici['id'], $film_id) : kayitBul($arsiv, $film_id);
+        if ($acik_kayit === null) {
+            bildirimAyarla('hata', 'Kaset #' . $film_id . ' rafta bulunamadı. Silinmiş olabilir ya da başka bir üyeye ait olabilir.');
+        }
+    }
 }
 
 /* Yeni eklenen kasetin rafta parlaması için */
@@ -86,12 +115,12 @@ include 'parcalar/ust.php';
 <?php if ($kullanici === null): ?>
     <!-- Misafir sayaçları: kişisel bilgi yok, yalnızca katalogdaki kasetler -->
     <?php
-    $film_sayisi = count(array_filter($kaynak, fn($k) => $k['tip'] === 'Film'));
+    $film_sayisi = count(array_filter($arsiv, fn($k) => $k['tip'] === 'Film'));
     ?>
     <dl class="sayaclar">
-        <div class="sayac"><dt>Rafta</dt><dd><?= count($kaynak) ?></dd></div>
+        <div class="sayac"><dt>Rafta</dt><dd><?= count($arsiv) ?></dd></div>
         <div class="sayac"><dt>Film</dt><dd><?= $film_sayisi ?></dd></div>
-        <div class="sayac"><dt>Dizi</dt><dd><?= count($kaynak) - $film_sayisi ?></dd></div>
+        <div class="sayac"><dt>Dizi</dt><dd><?= count($arsiv) - $film_sayisi ?></dd></div>
         <div class="sayac"><dt>Raf</dt><dd><?= count($kategoriler) ?></dd></div>
     </dl>
 <?php else: ?>
@@ -131,9 +160,12 @@ include 'parcalar/ust.php';
 
 <!-- ================= FİLTRE ÇUBUĞU (GET) ================= -->
 <form class="filtre" action="index.php" method="get">
-    <?php if ($arama !== ''): ?>
-        <input type="hidden" name="q" value="<?= guvenli($arama) ?>">
-    <?php endif; ?>
+    <!-- Arama: başlık, tür veya notta kelime arar; filtre ve sıralamayla birlikte kullanılabilir -->
+    <label class="filtre-ara">
+        <span>Ara</span>
+        <input type="search" name="q" value="<?= guvenli($arama) ?>" maxlength="100"
+               placeholder="Başlık, tür veya not">
+    </label>
 
     <label>
         <span>Tür</span>
@@ -165,6 +197,15 @@ include 'parcalar/ust.php';
         <select name="sirala">
             <?php foreach ($siralamalar as $anahtar => $ad): ?>
                 <option value="<?= $anahtar ?>" <?= $anahtar === $secili_siralama ? 'selected' : '' ?>><?= guvenli($ad) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </label>
+
+    <label>
+        <span>Yön</span>
+        <select name="yon">
+            <?php foreach ($siralama_yonleri as $anahtar => $ad): ?>
+                <option value="<?= $anahtar ?>" <?= $anahtar === $secili_yon ? 'selected' : '' ?>><?= guvenli($ad) ?></option>
             <?php endforeach; ?>
         </select>
     </label>
@@ -263,9 +304,15 @@ include 'parcalar/ust.php';
 
     <?php if ($gosterilen_raf === 0): ?>
         <?php
-        $bos_mesaj = $sadece_rafim && count($arsiv) === 0
-            ? 'Rafın henüz boş. Bir kasete tıkla, "Rafıma ekle" ile arşivini kurmaya başla.'
-            : 'Bu ölçütlere uyan kaset yok.';
+        if ($sadece_rafim && count($arsiv) === 0 && $arama === '' && $secili_kategori === '') {
+            $bos_mesaj = 'Rafın henüz boş. Bir kasete tıkla, "Rafıma ekle" ile arşivini kurmaya başla.';
+        } elseif ($arama !== '') {
+            $bos_mesaj = 'Sonuç bulunamadı: "' . $arama . '" aramasına'
+                . ($secili_kategori !== '' || ($secili_durum !== '' && !$sadece_rafim) ? ' ve seçilen filtrelere' : '')
+                . ' uyan kaset yok. Başka bir kelime deneyin ya da filtreleri kaldırın.';
+        } else {
+            $bos_mesaj = 'Sonuç bulunamadı: seçilen filtrelere uyan kaset yok.';
+        }
         $bos_link = ['index.php', 'Tüm rafları göster'];
         include 'parcalar/bos_durum.php';
         ?>
@@ -346,6 +393,7 @@ include 'parcalar/ust.php';
                     <form action="guncelle.php" method="post" class="guncelle-form">
                         <?= csrfAlani() ?>
                         <input type="hidden" name="id" value="<?= $acik_kayit['id'] ?>">
+                        <input type="hidden" name="kaynak" value="pencere">
 
                         <div class="secenekler">
                             <?php foreach ($durumlar as $anahtar => $ad): ?>
@@ -367,6 +415,7 @@ include 'parcalar/ust.php';
 
                         <button type="submit" class="btn btn--ana">Kaydet</button>
                     </form>
+                    <a class="film-sayfasi-link" href="guncelle.php?id=<?= $acik_kayit['id'] ?>">✎ Düzenleme sayfasında aç →</a>
                 </details>
 
                 <!-- Silme işlemi POST ile sil.php'ye gönderilir -->

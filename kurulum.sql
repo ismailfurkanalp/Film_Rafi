@@ -1,8 +1,14 @@
 -- ==========================================================
--- FİLM RAFI - VERİTABANI KURULUMU (isteğe bağlı)
--- Site ilk açılışta veritabanını ve tabloları kendisi oluşturur.
--- Elle kurmak isterseniz phpMyAdmin → SQL sekmesine yapıştırın.
+-- FİLM RAFI - VERİTABANI KURULUMU
+-- phpMyAdmin → SQL sekmesine yapıştırıp "Git" ile çalıştırın.
+-- Veritabanını, tabloları, iki test hesabını ve örnek kayıtları oluşturur.
+-- Tekrar çalıştırmak güvenlidir: var olan tablo ve kayıtlara dokunmaz
+-- (CREATE TABLE IF NOT EXISTS ve INSERT IGNORE).
+-- Not: Site ilk açılışta eksik tabloları kendisi de oluşturur.
 -- ==========================================================
+
+-- Türkçe karakterler hangi araçla yüklenirse yüklensin doğru kaydedilsin
+SET NAMES utf8mb4;
 
 CREATE DATABASE IF NOT EXISTS film_rafi CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci;
 USE film_rafi;
@@ -106,3 +112,55 @@ CREATE TABLE IF NOT EXISTS tmdb_yapimlar (
     veri       TEXT        NOT NULL,
     eklenme    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+-- ==========================================================
+-- ÖRNEK VERİLER
+-- ==========================================================
+
+-- Test hesapları (yalnızca bu projede kullanılır, gerçek parola değildir).
+-- Parolalar PHP'nin password_hash() fonksiyonuyla üretilmiş bcrypt özetleridir;
+-- girişte password_verify() ile doğrulanır.
+--   demo   / filmrafi123
+--   deneme / deneme123
+INSERT IGNORE INTO kullanicilar (kullanici_adi, ad, parola_hash) VALUES
+    ('demo',   'Demo Üye',   '$2y$10$rt1fzE1sWU6j9yrAZzl5helhklUJUQbhDF4cjg/3S3hbYSOx/zZda'),
+    ('deneme', 'Deneme Üye', '$2y$10$Y.Bb7lcWfH6rQehiTUu0aOyOLoZdCFC8AcBwqi75ao9Q4Zr8sQ6JK');
+
+-- Örnek kayıtlar: her hesabın kendine ait, birbirinden farklı kayıtları var.
+-- kullanici_id değeri kullanıcı adından bulunur; böylece id numaraları
+-- farklı olsa bile kayıt doğru hesaba bağlanır.
+INSERT IGNORE INTO kayitlar (kullanici_id, katalog_id, baslik, kategori, tip, yil, durum, puan, not_metni)
+SELECT id, 'the-godfather', 'The Godfather', 'Suç', 'Film', 1972, 'tamamlandi', 9, 'Açılıştaki düğün sahnesi çok iyi kurulmuş.'
+  FROM kullanicilar WHERE kullanici_adi = 'demo';
+INSERT IGNORE INTO kayitlar (kullanici_id, katalog_id, baslik, kategori, tip, yil, durum, puan, not_metni)
+SELECT id, 'interstellar', 'Interstellar', 'Bilim Kurgu', 'Film', 2014, 'tamamlandi', 10, 'Hans Zimmer müziğiyle sinemada izlenmeli.'
+  FROM kullanicilar WHERE kullanici_adi = 'demo';
+INSERT IGNORE INTO kayitlar (kullanici_id, katalog_id, baslik, kategori, tip, yil, durum, puan, not_metni)
+SELECT id, 'fury', 'Fury', 'Savaş / Tarih', 'Film', 2014, 'izleniyor', NULL, 'Yarısında kaldım, hafta sonu bitireceğim.'
+  FROM kullanicilar WHERE kullanici_adi = 'demo';
+INSERT IGNORE INTO kayitlar (kullanici_id, katalog_id, baslik, kategori, tip, yil, durum, puan, not_metni)
+SELECT id, 'inception', 'Inception', 'Bilim Kurgu', 'Film', 2010, 'izlenecek', NULL, 'Rüya katmanlarını anlamak için tekrar izlenecek.'
+  FROM kullanicilar WHERE kullanici_adi = 'demo';
+INSERT IGNORE INTO kayitlar (kullanici_id, katalog_id, baslik, kategori, tip, yil, durum, puan, not_metni)
+SELECT id, 'breaking-bad', 'Breaking Bad', 'Suç', 'Dizi', 2008, 'tamamlandi', 10, 'Tüm sezonlar bitti.'
+  FROM kullanicilar WHERE kullanici_adi = 'demo';
+
+INSERT IGNORE INTO kayitlar (kullanici_id, katalog_id, baslik, kategori, tip, yil, durum, puan, not_metni)
+SELECT id, 'scarface', 'Scarface', 'Suç', 'Film', 1983, 'tamamlandi', 8, 'Final sahnesi efsane.'
+  FROM kullanicilar WHERE kullanici_adi = 'deneme';
+INSERT IGNORE INTO kayitlar (kullanici_id, katalog_id, baslik, kategori, tip, yil, durum, puan, not_metni)
+SELECT id, 'the-shining', 'The Shining', 'Korku / Gerilim', 'Film', 1980, 'izlenecek', NULL, 'Cadılar Bayramı gecesine saklıyorum.'
+  FROM kullanicilar WHERE kullanici_adi = 'deneme';
+INSERT IGNORE INTO kayitlar (kullanici_id, katalog_id, baslik, kategori, tip, yil, durum, puan, not_metni)
+SELECT id, 'forrest-gump', 'Forrest Gump', 'Dram', 'Film', 1994, 'izleniyor', NULL, 'Ailece izliyoruz.'
+  FROM kullanicilar WHERE kullanici_adi = 'deneme';
+
+-- ==========================================================
+-- KONTROL SORGULARI (1. hafta ders sonu kontrolü)
+-- ==========================================================
+
+-- Tüm kayıtlar
+SELECT id, kullanici_id, baslik, kategori, durum, puan FROM kayitlar ORDER BY id;
+
+-- Belirli bir id değerine sahip kayıt (temiz kurulumda 1 = The Godfather)
+SELECT * FROM kayitlar WHERE id = 1;

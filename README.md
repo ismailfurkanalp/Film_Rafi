@@ -22,6 +22,66 @@ Her üyenin rafı **MySQL** veritabanında (PDO, hazırlanmış sorgular) saklan
 
 ---
 
+## Vize sonrası beş haftalık geliştirme
+
+| Hafta | Görev | Durum |
+|---|---|---|
+| 1 | Veritabanını kurma ve tabloyu tasarlama | ✅ Tamamlandı |
+| 2 | PDO ile bağlantı, listeleme ve kayıt ekleme | ✅ Tamamlandı |
+| 3 | Kayıt güncelleme ve silme | ✅ Tamamlandı |
+| 4 | Arama, filtreleme ve sıralama | ✅ Tamamlandı |
+| 5 | Kullanıcı girişi, kayıt sahipliği ve son testler | ⏳ |
+
+### 1. hafta: Veritabanı ve kayıt tablosu
+
+- **Veritabanı:** `film_rafi` (karakter seti `utf8mb4_turkish_ci`, Türkçe karakterler ve sıralama doğru çalışır).
+- **Kayıt tablosu `kayitlar`:** vize sürümündeki kayıt alanlarından türetildi.
+
+| Sütun | Veri türü | Neden |
+|---|---|---|
+| `id` | `INT UNSIGNED AUTO_INCREMENT PRIMARY KEY` | Her kaydın benzersiz numarası; güncelleme ve silmede kayıt bununla bulunur |
+| `kullanici_id` | `INT UNSIGNED`, `kullanicilar.id`'ye yabancı anahtar | Kaydın sahibi (5. hafta) |
+| `katalog_id` | `VARCHAR(60)` | Yapımın katalogdaki anahtarı (ör. `the-godfather`) |
+| `baslik` | `VARCHAR(200)` | Film/dizi adı |
+| `kategori` | `VARCHAR(40)` | Tür rafı (Suç, Bilim Kurgu…) |
+| `tip` | `VARCHAR(10)` | Film / Dizi |
+| `yil` | `SMALLINT UNSIGNED` | Yapım yılı |
+| `durum` | `VARCHAR(15)` | izlenecek / izleniyor / tamamlandi |
+| `puan` | `TINYINT UNSIGNED NULL` | 1-10; puan verilmediyse boş |
+| `not_metni` | `VARCHAR(200)` | Kullanıcının notu |
+| `eklenme` | `DATETIME`, varsayılan `CURRENT_TIMESTAMP` | Eklenme zamanı |
+| `guncelleme` | `DATETIME NULL` | Son değişiklik zamanı |
+
+  Aynı yapım aynı kullanıcının rafına iki kez eklenemez (`UNIQUE KEY (kullanici_id, katalog_id)`); kullanıcı silinince kayıtları da silinir (`ON DELETE CASCADE`).
+- **Örnek kayıtlar:** `kurulum.sql` iki test hesabı (`demo`, `deneme`) ve onlara ait 8 örnek kaydı `INSERT` ile ekler.
+- **Kontrol sorguları:** dosyanın sonunda tüm kayıtları listeleyen `SELECT … FROM kayitlar` ve tek kaydı getiren `SELECT * FROM kayitlar WHERE id = 1` sorguları vardır.
+
+### 2. hafta: PDO bağlantısı, listeleme ve kayıt ekleme
+
+- **Tek dosyada bağlantı:** MySQL bağlantısı yalnızca `baglanti.php` içinde kurulur. Bağlantı bilgileri (`VT_SUNUCU`, `VT_ADI`, `VT_KULLANICI`, `VT_PAROLA`, `VT_PORT`) ve `veritabani()` fonksiyonu bu dosyadadır; `baslat.php` dosyayı her sayfanın başında yükler. Bağlantı istek başına bir kez açılır (`static`), hata modu `PDO::ERRMODE_EXCEPTION`, karakter seti `utf8mb4`. Bağlanamazsa `baslat.php` hatayı yakalayıp anlaşılır bir uyarı sayfası gösterir.
+- **Listeleme:** Raflar `arsivGetir()` ile `kayitlar` tablosundan okunur (`SELECT * FROM kayitlar WHERE kullanici_id = ? ORDER BY id`).
+- **Ekleme formu:** `ekle.php` formu POST ile gönderilir; veriler `trim()` ile temizlenir, `formuDogrula()` ile zorunlu alanlar (yapım, durum), puan aralığı, not uzunluğu ve mükerrer kayıt kontrol edilir. Hata yoksa `kayitEkle()` hazırlanmış sorguyla (`INSERT … VALUES (?, ?, …)`) kaydı yazar; hata varsa kayıt yazılmaz ve form seçilen değerleri korur.
+- **Güvenli çıktı:** Veritabanından gelen tüm metinler `guvenli()` (`htmlspecialchars(…, ENT_QUOTES, 'UTF-8')`) ile basılır.
+- Testler: `TESTLER.md` → 2. hafta.
+
+### 3. hafta: Kayıt güncelleme ve silme
+
+- **Düzenleme sayfası:** `guncelle.php?id=5` kaydı veritabanından id ile getirir (`kayitGetir()`: `SELECT * FROM kayitlar WHERE id = ? AND kullanici_id = ?`) ve formu mevcut durum, puan ve notla dolu açar. Kapak penceresindeki "✎ Düzenleme sayfasında aç" bağlantısı bu sayfaya gider; pencerenin içindeki kısa güncelleme formu da çalışmaya devam eder.
+- **Güncelleme:** Form POST ile gönderilir; CSRF jetonu ve alanlar (`durumPuanNotDogrula()`) kontrol edilir, ardından `kayitGuncelle()` hazırlanmış `UPDATE kayitlar SET … WHERE id = ? AND kullanici_id = ?` sorgusunu çalıştırır. Hata varsa kayıt değişmez ve form girilen değerlerle yeniden gösterilir.
+- **Silme:** `sil.php` yalnızca POST kabul eder (adres çubuğundan açılınca silmez), CSRF jetonunu kontrol eder ve `kayitSil()` ile hazırlanmış `DELETE FROM kayitlar WHERE id = ? AND kullanici_id = ?` sorgusunu çalıştırır. Silmeden önce tarayıcıda onay sorulur.
+- **Geçersiz id:** `idAl()` yalnızca pozitif tam sayıyı kabul eder. `guncelle.php?id=abc`, `?id=-3`, `?id=99999`, başka üyenin kaydı ya da silinmiş kayıt için sayfa 404 durum koduyla açık bir mesaj gösterir; `sil.php` ve `index.php?film=…` de aynı durumlarda bildirim çıkarır.
+- Testler: `TESTLER.md` → 3. hafta.
+
+### 4. hafta: Arama, filtreleme ve sıralama
+
+- **Form:** Rafların üstündeki filtre çubuğu GET ile çalışır: arama kutusu (`q`), tür (`kategori`), durum (`durum`), sıralama ölçütü (`sirala`) ve yön (`yon`). Hepsi birlikte kullanılabilir; "Uygula"dan sonra seçilen değerler formda korunur ve adres paylaşılabilir (ör. `index.php?q=the&durum=tamamlandi&sirala=yil&yon=azalan`).
+- **Veritabanında arama:** Üyenin kayıtları `kayitlariAra()` ile tek bir hazırlanmış sorguda aranır, süzülür ve sıralanır: `SELECT * FROM kayitlar WHERE kullanici_id = ? AND (baslik LIKE ? …) AND kategori = ? AND durum = ? ORDER BY … `. Kelime başlıkta, türde ve notta aranır; büyük/küçük harfe ve Türkçe harflere duyarsızdır (hem "inter" → Interstellar hem "CADILAR" → "Cadılar Bayramı" bulunur). `%` ve `_` düz karakter olarak aranır.
+- **Sıralama:** Ölçütler (eklenme tarihi, kaset no/id, ad, yapım yılı, puan) ve yönler (artan, azalan) `data.php` içinde önceden tanımlıdır (`$siralamalar`, `$siralama_yonleri`, `$siralama_sutunlari`). `ORDER BY`'a yalnızca bu listedeki sütun adları yazılır; listede olmayan değer gelirse varsayılan kullanılır. Puanı olmayanlar her iki yönde de en sonda yer alır.
+- **Sonuç yok:** Arama ya da filtre sonucu boşsa "Sonuç bulunamadı: "…" aramasına uyan kaset yok." biçiminde açık bir mesaj ve "Tüm rafları göster" bağlantısı çıkar.
+- "Tüm katalog" seçiliyken rafta olmayan katalog kasetleri (veritabanında değil, `data.php`'de) aynı arama ve tür filtresiyle süzülüp kendi kasetlerinden sonra gösterilir. Misafir vitrini de aynı formla aranıp sıralanabilir.
+- `kurulum.sql` başına `SET NAMES utf8mb4;` eklendi: dosya phpMyAdmin dışında (ör. komut satırından) yüklense de Türkçe harfler doğru kaydedilir.
+- Testler: `TESTLER.md` → 4. hafta.
+
 ## Özellikler
 
 | Zorunlu özellik | Projede karşılığı | Dosya |
@@ -30,8 +90,9 @@ Her üyenin rafı **MySQL** veritabanında (PDO, hazırlanmış sorgular) saklan
 | Kayıt listeleme (en az 4 alan, döngü) | Raflar `foreach` ile çizilir. Alanlar: başlık, kategori, durum, puan, not, eklenme tarihi | `index.php` |
 | Yeni kayıt ekleme (POST) | "Rafa Kaset Ekle" formu | `ekle.php` |
 | Veri doğrulama (PHP tarafında) | Zorunlu alan, geçersiz değer, mükerrer kayıt, puan aralığı, not uzunluğu kontrolleri | `functions.php → formuDogrula()` |
-| Kayıt silme (POST) | Kapak penceresindeki "Raftan Kaldır" düğmesi | `sil.php` |
-| Filtreleme (GET) | Tür ve durum filtresi, Watchlist (`?durum=izlenecek`), arama (`?q=`) | `index.php`, `functions.php → kayitlariFiltrele()` |
+| Kayıt düzenleme (GET + POST) | `guncelle.php?id=…` düzenleme sayfası ve kapak penceresindeki güncelleme formu | `guncelle.php` |
+| Kayıt silme (POST) | Kapak penceresindeki ve düzenleme sayfasındaki "Raftan Kaldır" düğmesi | `sil.php` |
+| Arama, filtreleme ve sıralama (GET) | Arama kutusu, tür ve durum filtresi, Watchlist (`?durum=izlenecek`), 5 ölçütte artan/azalan sıralama | `index.php`, `functions.php → kayitlariAra(), kayitlariSirala()` |
 | Özet bilgiler | Toplam kaset, her durum için sayaç, tamamlanma yüzdesi | `functions.php → istatistikHesapla()` |
 | Güvenli çıktı | Kullanıcıdan gelen tüm metinler `htmlspecialchars()` ile basılır | `functions.php → guvenli()` |
 
@@ -100,10 +161,17 @@ Ek özellikler:
 Film_Rafı/
 ├── kontrol.php        Kurulum kontrolü (PHP, MySQL, TMDB, yönetici)
 ├── baslat.php         Her sayfanın başında: oturum, MySQL, giriş kontrolü
+├── baglanti.php       PDO ile MySQL bağlantısı (tek dosya)
 ├── giris.php          Üye girişi (POST)
 ├── kayit.php          Üye olma (POST)
 ├── cikis.php          Çıkış (POST + CSRF)
-├── kurulum.sql        Tabloların SQL tanımı (isteğe bağlı elle kurulum)
+├── kurulum.sql        Veritabanı, tablolar, test hesapları ve örnek kayıtlar (tek dosya)
+├── veritabani/        kurulum.sql'in bölümlere ayrılmış hâli (sırayla çalıştırılır)
+│   ├── 01_veritabani.sql   Veritabanını oluşturur
+│   ├── 02_tablolar.sql     10 tablonun yapısı (CREATE TABLE)
+│   ├── 03_kullanicilar.sql İki test hesabı (INSERT)
+│   ├── 04_kayitlar.sql     Örnek kayıtlar (INSERT)
+│   └── 05_sorgular.sql     Kontrol sorguları (SELECT)
 ├── film.php           Film sayfası (puanlar, eleştiriler, benzerler)
 ├── enler.php          En İyi 50 (ağırlıklı puan)
 ├── kisi.php           Oyuncu / yönetmen sayfası
@@ -190,7 +258,8 @@ Film_Rafı/
 | `afisKartiOlustur()` / `puanYaz()` | Ortak afiş kartı ve Türkçe puan biçimi |
 | `kayitBul()` | id'ye göre kayıt bulur |
 | `rafaEklenmisMi()` | Mükerrer kayıt kontrolü |
-| `kayitlariFiltrele()` | Kategori / durum / arama filtresi |
+| `kayitlariAra()` | Üyenin kayıtlarında SQL ile arama, filtre ve sıralama (hazırlanmış sorgu) |
+| `kayitlariFiltrele()` / `kayitlariSirala()` | Misafir vitrini ve katalog kasetlerinde arama, filtre ve iki yönlü sıralama |
 | `istatistikHesapla()` | Sayaçlar ve tamamlanma yüzdesi |
 | `durumPuanNotDogrula()` | Ekleme ve güncellemede ortak alanların doğrulanması |
 | `formuDogrula()` | Ekleme formunun doğrulanması (yapım seçimi + ortak alanlar) |
@@ -226,9 +295,11 @@ Film_Rafı/
 1. Proje klasörünü `C:\xampp\htdocs\Film_Rafi` olarak kopyalayın (klasör adında Türkçe karakter olmasın).
 2. XAMPP Control Panel'den **Apache** ve **MySQL**'i başlatın (ikisi de yeşil olmalı).
 3. Tarayıcıda **`http://localhost/Film_Rafi/kontrol.php`** adresini açın. Bu sayfa PHP sürümünü, MySQL bağlantısını, TMDB anahtarını ve yönetici ayarını tek tek dener; her satır ✓ olmalı.
-4. **`http://localhost/Film_Rafi/`** adresine geçin. İlk açılışta `film_rafi` veritabanı ve 10 tablo otomatik oluşturulur; phpMyAdmin'de bir şey yapmanız gerekmez. (Elle kurmak isterseniz: `kurulum.sql`.)
-5. Site giriş yapmadan gezilebilir. Üye özelliklerini denemek için sağ üstten **Giriş yap**:
-   - Deneme hesabı: **demo / filmrafi123** (örnek rafı dolu; yönetici değildir)
+4. **Veritabanı:** `http://localhost/phpmyadmin` → üstteki **SQL** sekmesi → `kurulum.sql` dosyasının içeriğini yapıştırıp **Git**. Bu dosya `film_rafi` veritabanını, tabloları, iki test hesabını ve örnek kayıtları oluşturur. (Bu adımı atlarsanız site ilk açılışta tabloları kendisi oluşturur.)
+5. **`http://localhost/Film_Rafi/`** adresine geçin.
+6. Site giriş yapmadan gezilebilir. Üye özelliklerini denemek için sağ üstten **Giriş yap**. Test hesapları (yalnızca bu projede kullanılır):
+   - **demo / filmrafi123**: 5 örnek kayıt (yönetici değildir)
+   - **deneme / deneme123**: 3 farklı örnek kayıt (iki hesap arasındaki erişim denemeleri için)
    - Yönetici hesabı: teslim dosyasındaki `HOCAYA_NOT.txt` içinde (bu bilgi GitHub'a konmaz)
    - Ya da "Üye ol" ile yeni hesap açın.
 

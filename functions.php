@@ -26,30 +26,8 @@ function kucukHarf(string $metin): string
 
 /* ---------- 2. VERİTABANI (MySQL + PDO) ---------- */
 
-/* MySQL bağlantısını açar (her istekte bir kez). Veritabanı veya tablolar yoksa
-   otomatik oluşturur; böylece phpMyAdmin'de elle kurulum gerekmez.
-   PDO hata verirse PDOException fırlatır; baslat.php bunu yakalayıp uyarı gösterir. */
-function veritabani(): PDO
-{
-    static $pdo = null;
-    if ($pdo !== null) {
-        return $pdo;
-    }
-
-    $pdo = new PDO('mysql:host=' . VT_SUNUCU . ';port=' . (int) VT_PORT . ';charset=utf8mb4', VT_KULLANICI, VT_PAROLA, [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,   // hatalar istisna olarak gelsin
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,         // satırlar dizi olarak gelsin
-        PDO::ATTR_EMULATE_PREPARES   => false,                    // gerçek hazırlanmış sorgular
-    ]);
-
-    // Veritabanı adında yalnızca harf, rakam ve _ kabul edilir (sorguya güvenle yazılabilsin)
-    $vt_adi = preg_replace('/[^A-Za-z0-9_]/', '', VT_ADI);
-    $pdo->exec("CREATE DATABASE IF NOT EXISTS `$vt_adi` CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci");
-    $pdo->exec("USE `$vt_adi`");
-
-    tablolariOlustur($pdo);
-    return $pdo;
-}
+/* Bağlantıyı açan veritabani() fonksiyonu baglanti.php dosyasındadır.
+   Aşağıdakiler tabloları hazırlayan yardımcı fonksiyonlardır. */
 
 /* Eski bir kurulumda tabloda olmayan sütunu ekler. Sütun varsa SELECT çalışır;
    yoksa hata verir ve ALTER TABLE ile eklenir. Tablo ve sütun adları koddan
@@ -202,6 +180,28 @@ function arsivGetir(PDO $pdo, int $kullaniciId): array
     $sorgu = $pdo->prepare('SELECT * FROM kayitlar WHERE kullanici_id = ? ORDER BY id');
     $sorgu->execute([$kullaniciId]);
     return array_map('kayitSatiriniCevir', $sorgu->fetchAll());
+}
+
+/* Tek bir kaydı id ile veritabanından getirir. Sorguda kullanıcı kimliği de
+   olduğundan başka bir üyenin kaydı hiçbir zaman gelmez; kayıt yoksa ya da
+   başkasınınsa null döner. */
+function kayitGetir(PDO $pdo, int $kullaniciId, int $id): ?array
+{
+    $sorgu = $pdo->prepare('SELECT * FROM kayitlar WHERE id = ? AND kullanici_id = ?');
+    $sorgu->execute([$id, $kullaniciId]);
+    $satir = $sorgu->fetch();
+    return $satir === false ? null : kayitSatiriniCevir($satir);
+}
+
+/* Adresten ya da formdan gelen id'yi doğrular: yalnızca pozitif tam sayı
+   kabul edilir ("abc", "-3", "5.5", boş → null). */
+function idAl($deger): ?int
+{
+    if (!is_string($deger) || !ctype_digit($deger) || strlen($deger) > 10) {
+        return null;
+    }
+    $id = (int) $deger;
+    return $id > 0 ? $id : null;
 }
 
 /* Rafa yeni kayıt ekler; yeni kaydın id'sini döndürür.
@@ -623,26 +623,90 @@ function formuDogrula(array $veri, array $katalog, array $durumlar, array $arsiv
 
 /* ---------- 5. SIRALAMA VE RAPORLAMA ---------- */
 
-/* Kayıtları seçilen ölçüte göre sıralar. usort() iki kaydı karşılaştıran
-   bir fonksiyon alır: negatif sonuç "a önce", pozitif sonuç "b önce" demektir. */
-function kayitlariSirala(array $kayitlar, string $olcut): array
+/* Ölçüte göre varsayılan sıralama yönü: ad ve eklenme sırası artan,
+   puan ve yıl azalan (en yüksek / en yeni önce). */
+function varsayilanYon(string $olcut): string
 {
-    usort($kayitlar, function (array $a, array $b) use ($olcut): int {
+    return in_array($olcut, ['puan', 'yil'], true) ? 'azalan' : 'artan';
+}
+
+/* Kayıt dizisini PHP tarafında sıralar (misafir vitrini ve katalog kasetleri için;
+   üyenin kendi kayıtları veritabanında ORDER BY ile sıralanır, bkz. kayitlariAra).
+   $yon verilmezse ölçütün varsayılan yönü kullanılır. Puanı olmayanlar her iki
+   yönde de en sona konur; eşitlikte id'ye bakılır. */
+function kayitlariSirala(array $kayitlar, string $olcut, ?string $yon = null): array
+{
+    $yon = $yon ?? varsayilanYon($olcut);
+    $carpan = $yon === 'azalan' ? -1 : 1;
+
+    usort($kayitlar, function (array $a, array $b) use ($olcut, $carpan): int {
+        // Katalog kasetleri (id = 0) üyenin kendi kasetlerinden sonra gelir
+        $aId = $a['id'] ?: PHP_INT_MAX;
+        $bId = $b['id'] ?: PHP_INT_MAX;
+
         switch ($olcut) {
             case 'ad':
-                return strcmp(kucukHarf($a['baslik']), kucukHarf($b['baslik']));
-            case 'puan':
-                // Puansızlar en sona; puanlılar büyükten küçüğe
-                return ($b['puan'] ?? 0) <=> ($a['puan'] ?? 0);
+                $fark = strcmp(kucukHarf($a['baslik']), kucukHarf($b['baslik']));
+                break;
             case 'yil':
-                return $b['yil'] <=> $a['yil'];
-            default: // 'eklenme': rafa eklenme sırası (id küçükten büyüğe);
-                     // katalog kasetleri (id = 0) üyenin kendi kasetlerinden sonra gelir
-                return ($a['id'] ?: PHP_INT_MAX) <=> ($b['id'] ?: PHP_INT_MAX);
+                $fark = $a['yil'] <=> $b['yil'];
+                break;
+            case 'puan':
+                if (($a['puan'] === null) !== ($b['puan'] === null)) {
+                    return $a['puan'] === null ? 1 : -1;   // puansızlar en sona
+                }
+                $fark = ($a['puan'] ?? 0) <=> ($b['puan'] ?? 0);
+                break;
+            default: // 'eklenme' ve 'id': kayıtlar eklendikçe id büyür
+                $fark = $aId <=> $bId;
         }
+        return $fark !== 0 ? $fark * $carpan : ($aId <=> $bId) * $carpan;
     });
 
     return $kayitlar;
+}
+
+/* Üyenin kendi kayıtlarında arama, filtreleme ve sıralama: tek bir hazırlanmış sorgu.
+   - Arama: başlık, tür veya not içinde kelime (LIKE ?, büyük/küçük harfe duyarsız)
+   - Filtre: kategori = ?, durum = ? (boş bırakılan koşul eklenmez)
+   - Sıralama: sütun ve yön yalnızca data.php'deki listelerden seçilir;
+     kullanıcıdan gelen metin hiçbir zaman ORDER BY'a doğrudan yazılmaz. */
+function kayitlariAra(PDO $pdo, int $kullaniciId, string $arama, string $kategori, string $durum,
+                      string $siralama, string $yon, array $sutunlar): array
+{
+    $sql = 'SELECT * FROM kayitlar WHERE kullanici_id = ?';
+    $degerler = [$kullaniciId];
+
+    if ($arama !== '') {
+        // % ve _ LIKE'ta joker karakterdir; kullanıcı yazdıysa düz karakter olarak aranır
+        $kalip = '%' . addcslashes($arama, '%_\\') . '%';
+        /* Tablo Türkçe karşılaştırma kuralını (utf8mb4_turkish_ci) kullanır: "CADILAR" ile
+           "Cadılar" eşleşir ama bu kurala göre I'nın küçüğü ı olduğundan "inter" ile
+           "Interstellar" eşleşmez. Bu yüzden her sütun bir de genel kuralla
+           (utf8mb4_unicode_ci) karşılaştırılır; ikisinden biri tutarsa kayıt bulunur. */
+        $kosullar = [];
+        foreach (['baslik', 'kategori', 'not_metni'] as $sutun) {
+            $kosullar[] = "$sutun LIKE ? OR $sutun LIKE ? COLLATE utf8mb4_unicode_ci";
+            array_push($degerler, $kalip, $kalip);
+        }
+        $sql .= ' AND (' . implode(' OR ', $kosullar) . ')';
+    }
+    if ($kategori !== '') {
+        $sql .= ' AND kategori = ?';
+        $degerler[] = $kategori;
+    }
+    if ($durum !== '') {
+        $sql .= ' AND durum = ?';
+        $degerler[] = $durum;
+    }
+
+    $sutun = $sutunlar[$siralama] ?? 'id';
+    $yonSql = $yon === 'azalan' ? 'DESC' : 'ASC';
+    $sql .= ' ORDER BY ' . ($sutun === 'puan' ? 'puan IS NULL, ' : '') . "$sutun $yonSql, id $yonSql";
+
+    $sorgu = $pdo->prepare($sql);
+    $sorgu->execute($degerler);
+    return array_map('kayitSatiriniCevir', $sorgu->fetchAll());
 }
 
 /* Puanı olan kayıtların ortalamasını hesaplar (puanlı kayıt yoksa null). */
@@ -2379,7 +2443,7 @@ function kapakOlustur(string $katalogId, array $film): string
 function adresOlustur(string $sayfa, array $ek = []): string
 {
     $parametreler = [];
-    foreach (['kategori', 'durum', 'q', 'sirala'] as $anahtar) {
+    foreach (['kategori', 'durum', 'q', 'sirala', 'yon'] as $anahtar) {
         if (!empty($_GET[$anahtar]) && is_string($_GET[$anahtar])) {
             $parametreler[$anahtar] = $_GET[$anahtar];
         }

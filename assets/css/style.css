@@ -3863,3 +3863,21 @@ ol.akis.kart { padding: 8px 24px; }
     .watchlist svg { width: 24px; height: 24px; }
     .avatar { width: 40px; height: 40px; }
 }
+
+/* ---------- 4. HAFTA: FİLTRE ÇUBUĞUNDA ARAMA KUTUSU VE YÖN SEÇİMİ ---------- */
+.filtre-ara input {
+    min-width: 220px;
+    padding: 10px 14px;
+    border: 1px solid var(--ceviz-3);
+    border-radius: 8px;
+    background: var(--ceviz);
+    color: var(--krem);
+    font: inherit;
+}
+.filtre-ara input::placeholder { color: var(--krem-soluk); opacity: .8; }
+.filtre-ara input:focus-visible { outline: none; border-color: var(--hardal); box-shadow: 0 0 0 3px rgba(224, 165, 38, .35); }
+.filtre select[name="yon"] { min-width: 130px; }
+@media (max-width: 700px) {
+    .filtre-ara { flex: 1 1 100%; }
+    .filtre-ara input { min-width: 0; width: 100%; }
+}
